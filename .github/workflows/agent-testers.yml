@@ -269,6 +269,38 @@ jobs:
       - name: Decrypt APK
         env: { ARTIFACT_PASSPHRASE: "${{ secrets.ARTIFACT_PASSPHRASE }}" }
         run: openssl enc -d -aes-256-cbc -pbkdf2 -in app.apk.enc -out app.apk -pass env:ARTIFACT_PASSPHRASE
+      # Optional: the app's own development server, for an app that needs a backend. The repository
+      # variable DEV_SERVER is its Node script in source_repo (supabase/tests/devserver.mjs). It listens
+      # on this runner only: the emulator reaches it at 10.0.2.2:54321. Its log is never printed.
+      - name: App source, for its development server
+        if: vars.DEV_SERVER != '' && inputs.source_repo != ''
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.source_repo }}
+          ref: ${{ needs.build-android.outputs.app_commit }}   # the commit the APK was built from
+          token: ${{ secrets.SOURCE_REPO_TOKEN || github.token }}
+          path: src
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        if: vars.DEV_SERVER != '' && inputs.source_repo != ''
+        with: { node-version: 24 }   # runs the server's TypeScript files as they are
+      - name: Development server
+        if: vars.DEV_SERVER != '' && inputs.source_repo != ''
+        env:
+          DEV_SERVER: ${{ vars.DEV_SERVER }}
+          HOST: 127.0.0.1
+          PORT: 54321
+        run: |
+          case "$DEV_SERVER" in /*|-*|*..*|*[!A-Za-z0-9._/-]*) echo "::error::DEV_SERVER must be a plain path in source_repo"; exit 1 ;; esac
+          [ -f "src/$DEV_SERVER" ] || { echo "::error::DEV_SERVER is not a file of source_repo"; exit 1; }
+          cd "src/$(dirname "$DEV_SERVER")"
+          npm ci --silent --ignore-scripts > "$RUNNER_TEMP/dev-server.log" 2>&1 || { echo "::error::the development server's packages did not install"; exit 1; }
+          nohup setsid node "$(basename "$DEV_SERVER")" >> "$RUNNER_TEMP/dev-server.log" 2>&1 < /dev/null &
+          for _ in $(seq 1 60); do
+            curl -s -m 2 -o /dev/null "http://127.0.0.1:$PORT/" && { echo "Development server ready"; exit 0; }
+            sleep 1
+          done
+          echo "::error::the development server did not answer within a minute"; exit 1
       - run: pip install -q pillow && npm install -g --silent @anthropic-ai/claude-code
       - name: Codex CLI (model codex:<model>)
         if: startsWith(inputs.model, 'codex')
