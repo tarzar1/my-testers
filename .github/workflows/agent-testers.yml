@@ -151,6 +151,7 @@ jobs:
           repository: ${{ inputs.source_repo }}
           ref: ${{ inputs.ref }}
           token: ${{ secrets.SOURCE_REPO_TOKEN || github.token }}   # the secret only for a private app repo
+          ssh-key: ${{ secrets.SOURCE_REPO_SSH_KEY }}   # or a read-only deploy key of that repo
           path: src
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -212,6 +213,7 @@ jobs:
           repository: ${{ inputs.source_repo }}
           ref: ${{ inputs.ref }}
           token: ${{ secrets.SOURCE_REPO_TOKEN || github.token }}   # the secret only for a private app repo
+          ssh-key: ${{ secrets.SOURCE_REPO_SSH_KEY }}   # or a read-only deploy key of that repo
           path: src
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -279,6 +281,7 @@ jobs:
           repository: ${{ inputs.source_repo }}
           ref: ${{ needs.build-android.outputs.app_commit }}   # the commit the APK was built from
           token: ${{ secrets.SOURCE_REPO_TOKEN || github.token }}
+          ssh-key: ${{ secrets.SOURCE_REPO_SSH_KEY }}   # or a read-only deploy key of that repo
           path: src
           persist-credentials: false
       - uses: actions/setup-node@v4
